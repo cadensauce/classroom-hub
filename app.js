@@ -170,6 +170,41 @@ async function subFeed(list) {
   return uniq(r.flatMap(x => x.status === "fulfilled" ? x.value : []));
 }
 
+/* ---------- Home feed: worked out in this browser from subscriptions and watch history ---------- */
+async function forYou() {
+  const hist = hub.youtubeWatchHistory.filter(v => v && isId(v.id)), seen = new Set(hist.map(v => v.id));
+  if (!subs.length && !hist.length) {
+    const r = await Promise.allSettled(["music", "gaming", "sports highlights", "comedy", "science", "movie trailer"].map(q => api(`search?q=${E(q)}&type=video&sort=relevance&page=1&date=week`)));
+    return uniq(r.flatMap(x => x.status === "fulfilled" ? x.value : []).filter(x => x.type === "video").map(norm)).filter(v => v.pub && now() - v.pub < 604800).sort((x, y) => y.views - x.views);
+  }
+  /* How much each channel is watched; recent videos count for more. */
+  const love = new Map();
+  hist.slice(0, 60).forEach((v, i) => { const k = isChan(v.cid) ? v.cid : ""; if (k) love.set(k, (love.get(k) || 0) + 1 / (1 + i / 15)); });
+  const heart = id => Math.log2(1 + (love.get(id) || 0));
+  const names = new Map(hist.filter(v => isChan(v.cid)).map(v => [v.cid, v.channel]));
+  const mine = subs.slice().sort((x, y) => heart(y.id) - heart(x.id)).slice(0, 24);
+  const often = [...love.entries()].filter(([id, n]) => n >= 1.5 && !subbed(id)).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([id]) => ({ id, name: names.get(id) || "", ava: "" }));
+  const seeds = hist.slice(0, 8);
+  const [fresh, rel] = await Promise.all([
+    subFeed(mine.concat(often)),
+    Promise.allSettled(seeds.map(s => api("videos/" + s.id).then(d => (d.recommendedVideos || []).map(norm).filter(Boolean))))
+  ]);
+  const pool = new Map();
+  const put1 = (v, s) => { if (seen.has(v.id) || v.soon) return; const x = pool.get(v.id); if (x) x.s += s; else pool.set(v.id, { v, s }); };
+  fresh.forEach(v => { const days = v.pub ? (now() - v.pub) / 86400 : 60; put1(v, (subbed(v.cid) ? 3 : 2) * Math.exp(-days / 10) + heart(v.cid) * .6 * Math.exp(-days / 45)); });
+  rel.forEach((x, i) => { if (x.status === "fulfilled") x.value.forEach((v, j) => put1(v, 2 / (1 + i / 4) / (1 + j / 8) + heart(v.cid) * .4)); });
+  /* Best first, but spread channels out so one can't fill the page. */
+  const left = [...pool.values()].sort((x, y) => y.s - x.s), used = new Map(), out = [];
+  while (left.length) {
+    let b = 0, bs = -1;
+    for (let i = 0; i < left.length; i++) { const s = left[i].s * Math.pow(.6, used.get(left[i].v.channel) || 0); if (s > bs) { bs = s; b = i; } }
+    const [x] = left.splice(b, 1);
+    used.set(x.v.channel, (used.get(x.v.channel) || 0) + 1);
+    out.push(x.v);
+  }
+  return out;
+}
+
 /* ---------- Pages ---------- */
 let turn = 0; /* stops a slow page drawing over a newer one */
 let stop = () => {};
@@ -177,11 +212,16 @@ const main = $("main");
 const pages = {
   async home(my) {
     main.innerHTML = skel();
-    const feed = subs.length ? newest(await subFeed(subs.slice(0, 12))).slice(0, 36) : [];
-    const pop = uniq((await api("popular").catch(() => api("trending")).catch(() => [])).map(norm), feed);
+    const a = await forYou();
     if (my !== turn) return;
-    const a = feed.concat(newest(pop));
-    main.innerHTML = a.length ? `<div class="grid">${cards(a, { ava: 1 })}</div>` : down();
+    if (!a.length) { main.innerHTML = down(); return; }
+    const personal = subs.length || hub.youtubeWatchHistory.length;
+    let n = 36;
+    const draw = () => {
+      main.innerHTML = (personal ? "" : '<p class="sm gap">Suggestions to start with. Subscribe or watch a few videos and this page becomes yours.</p>') + `<div class="grid">${cards(a.slice(0, n), { ava: 1 })}</div>` + (n < a.length ? moreBtn : "");
+      if ($("mb")) $("mb").onclick = () => { n += 36; draw(); };
+    };
+    draw();
   },
   async search(my, _, p) {
     const q = p.get("q") || "", f = { sort: p.get("sort") || "date", type: p.get("type") || "all", date: p.get("date") || "", len: p.get("len") || "", live: p.get("live") || "" };
