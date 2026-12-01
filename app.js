@@ -612,12 +612,19 @@ document.addEventListener("keydown", e => {
   if (e.key === "/" && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); $("q").select(); }
 });
 
+/* ---------- Menu ---------- */
+const B = document.body.classList;
+B.toggle("mini", prefs.mini ?? innerWidth < 1300);
+$("burger").onclick = () => { if (B.contains("theater")) B.toggle("drawer"); else { B.toggle("mini"); prefs.mini = B.contains("mini"); put(PREF, prefs); } };
+$("shade").onclick = () => B.remove("drawer");
+
 /* ---------- Routing ---------- */
 async function route() {
   const my = ++turn;
   stop(); closeMenu(); hideS();
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), [name, ...rest] = path.split("/");
   document.title = "Classroom Hub";
+  B.toggle("theater", name === "watch"); B.remove("drawer");
   if (name !== "search") $("q").value = "";
   side(); scrollTo(0, 0);
   const page = Object.hasOwn(pages, name) ? pages[name] : pages.home;

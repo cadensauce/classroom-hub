@@ -144,3 +144,54 @@ a.ln { color:#8ab8ff; }
 .shk { position:relative; }
 .shk .shaka-controls-container { font-family:inherit; }
 .shk svg { stroke:none; fill:currentColor; }
+
+/* ---------- Familiar video-site look ---------- */
+:root { --bg:#0f0f0f; --panel:#272727; --panel2:#272727; --panel3:#3f3f3f; --line:rgba(255,255,255,.14); --text:#f1f1f1; --muted:#aaa; --top:56px; --side:240px; }
+body { font-family:Roboto,Arial,sans-serif; line-height:1.4; }
+h1,h2,.title,.brand { letter-spacing:0 !important; }
+.burger { width:40px; height:40px; display:grid; place-items:center; border-radius:50%; flex:none; }
+.burger:hover { background:var(--panel2); }
+.top { gap:8px; } .brand { width:auto; min-width:150px; font-size:18px; font-weight:700; }
+.search input { background:#121212; font-size:16px; border-color:#303030; }
+.search input:focus { border-color:#1c62b9; }
+.search button[type=submit] { width:64px; background:#222; border-color:#303030; }
+.suggest { background:#212121; border-color:#303030; border-radius:12px; font-size:16px; font-weight:500; right:64px; }
+.side { padding:12px; } .side a { gap:24px; height:40px; padding:0 12px; } .side a.on { background:#272727; font-weight:500; } .side a:hover { background:#3f3f3f; }
+.side h2 { font-size:16px; font-weight:500; padding:14px 12px 6px; margin-top:12px; }
+.side .sub { gap:24px; }
+.side a svg { width:24px; height:24px; stroke-width:1.5; }
+.chip { font-weight:500; border-radius:8px; padding:0 12px; }
+.btn { font-weight:500; padding:0 16px; }
+.chip.on,.btn.main { background:#f1f1f1; color:#0f0f0f; } .chip.on:hover,.btn.main:hover { background:#d9d9d9; }
+.grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); gap:36px 16px; }
+.grid .title { font-size:16px; line-height:22px; font-weight:500; } .grid .by,.grid .sm { font-size:14px; line-height:20px; }
+.grid .by { margin-top:4px; }
+.list .title { font-size:18px; line-height:26px; font-weight:400; } .list .sm,.list .by { font-size:12px; line-height:18px; }
+.list .thumb { width:min(500px,45%); } .list,.chan { max-width:1280px; }
+.thumb { transition:border-radius .2s; } .card:hover .thumb { border-radius:4px; }
+.len { font-weight:500; border-radius:4px; } .len.live { background:#cc0000; } .bar { background:#f00; }
+.chan { border:0; gap:16px; } .chan > a { width:min(500px,45%); display:grid; place-items:center; flex:none; } .chan .ava { width:136px; height:136px; } .chan .info > a { font-size:18px; font-weight:400; } .chan .sm { font-size:12px; }
+.sec { font-size:20px; font-weight:700; }
+.watch { grid-template-columns:minmax(0,1fr) 402px; max-width:1754px; margin:0 auto; } .watch h1 { font-size:20px; line-height:28px; font-weight:700; margin:12px 0; }
+.player { border-radius:12px; } .box { background:#272727; border-radius:12px; padding:12px; margin-top:12px; } .box > b { font-weight:500; }
+.rel { gap:8px; } .rel .title { font-size:14px; line-height:20px; font-weight:500; } .rel .thumb { border-radius:8px; }
+.owner b { font-size:16px; font-weight:500; } .owner .sm { font-size:12px; }
+.banner { border-radius:12px; } .head .ava { width:160px; height:160px; } .head h1 { font-size:36px; font-weight:700; }
+.tabs a { font-size:16px; font-weight:500; } main > h1 { font-size:28px; font-weight:700; }
+.menu { background:#282828; border:0; border-radius:12px; }
+.shade { display:none; }
+@media (min-width:801px) {
+  .wide { --side:240px; } body.mini { --side:72px; }
+  body.mini .side { padding:4px; } body.mini .side a { flex-direction:column; justify-content:center; gap:6px; height:74px; padding:0; font-size:10px; border-radius:10px; } body.mini .side a.on { background:none; }
+  body.mini .side h2, body.mini .side a.sub { display:none; }
+  body.theater { --side:0px; } body.theater .side { left:-240px; width:240px; transition:left .2s; z-index:30; background:#0f0f0f; }
+  body.theater.drawer .side { left:0; } body.theater.drawer .shade { display:block; position:fixed; inset:var(--top) 0 0; z-index:25; background:rgba(0,0,0,.5); }
+}
+@media (max-width:800px) {
+  :root { --side:0px; } .burger { display:none; } .brand { min-width:0; }
+  .side { padding:4px 4px calc(4px + env(safe-area-inset-bottom)); } .side a { gap:2px; height:48px; justify-content:center; padding:0 4px; } .side a.on { background:none; }
+  .search button[type=submit] { width:46px; } .suggest { right:0; }
+  .grid { gap:24px 12px; } .list .thumb { width:44%; } .list .title { font-size:14px; line-height:20px; }
+  .chan > a { width:auto; } .chan .ava { width:56px; height:56px; } .head .ava { width:72px; height:72px; } .head h1 { font-size:22px; }
+  .player { border-radius:0; }
+}
