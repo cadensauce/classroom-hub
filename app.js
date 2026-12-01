@@ -171,20 +171,22 @@ async function subFeed(list) {
 }
 
 /* ---------- Home feed: worked out in this browser from subscriptions and watch history ---------- */
+let feed = null; /* kept for this visit so Back returns to the same page; a refresh makes a new mix */
+const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 async function forYou() {
   const hist = hub.youtubeWatchHistory.filter(v => v && isId(v.id)), seen = new Set(hist.map(v => v.id));
   if (!subs.length && !hist.length) {
     const r = await Promise.allSettled(["music", "gaming", "sports highlights", "comedy", "science", "movie trailer"].map(q => api(`search?q=${E(q)}&type=video&sort=relevance&page=1&date=week`)));
-    return uniq(r.flatMap(x => x.status === "fulfilled" ? x.value : []).filter(x => x.type === "video").map(norm)).filter(v => v.pub && now() - v.pub < 604800).sort((x, y) => y.views - x.views);
+    return uniq(r.flatMap(x => x.status === "fulfilled" ? x.value : []).filter(x => x.type === "video").map(norm)).filter(v => v.pub && now() - v.pub < 604800).map(v => [Math.log(1 + v.views) + Math.random() * 4, v]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
   }
   /* How much each channel is watched; recent videos count for more. */
   const love = new Map();
   hist.slice(0, 60).forEach((v, i) => { const k = isChan(v.cid) ? v.cid : ""; if (k) love.set(k, (love.get(k) || 0) + 1 / (1 + i / 15)); });
   const heart = id => Math.log2(1 + (love.get(id) || 0));
   const names = new Map(hist.filter(v => isChan(v.cid)).map(v => [v.cid, v.channel]));
-  const mine = subs.slice().sort((x, y) => heart(y.id) - heart(x.id)).slice(0, 24);
+  const mine = subs.slice().sort((x, y) => heart(y.id) - heart(x.id)).map((c, i) => [i < 8 ? -1 : Math.random(), c]).sort((x, y) => x[0] - y[0]).map(x => x[1]).slice(0, 24);
   const often = [...love.entries()].filter(([id, n]) => n >= 1.5 && !subbed(id)).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([id]) => ({ id, name: names.get(id) || "", ava: "" }));
-  const seeds = hist.slice(0, 8);
+  const seeds = hist.slice(0, 2).concat(shuffle(hist.slice(2, 25)).slice(0, 6));
   const [fresh, rel] = await Promise.all([
     subFeed(mine.concat(often)),
     Promise.allSettled(seeds.map(s => api("videos/" + s.id).then(d => (d.recommendedVideos || []).map(norm).filter(Boolean))))
@@ -195,7 +197,7 @@ async function forYou() {
   fresh.forEach(v => { const days = v.pub ? (now() - v.pub) / 86400 : 60; put1(v, (subbed(v.cid) ? 3 : 2) * Math.exp(-days / 10) + heart(v.cid) * .6 * Math.exp(-days / 45) + (subbed(v.cid) && days < 30 && !newestOf.has(v.cid) ? 1.2 : 0)); newestOf.add(v.cid); });
   rel.forEach((x, i) => { if (x.status === "fulfilled") x.value.forEach((v, j) => put1(v, 2 / (1 + i / 4) / (1 + j / 8) + heart(v.cid) * .4)); });
   /* Best first, but spread channels out so one can't fill the page. */
-  const left = [...pool.values()].sort((x, y) => y.s - x.s), used = new Map(), out = [];
+  const left = [...pool.values()].map(x => ({ v: x.v, s: x.s * Math.exp((Math.random() - .5) * 2) })).sort((x, y) => y.s - x.s), used = new Map(), out = [];
   while (left.length) {
     let b = 0, bs = -1;
     for (let i = 0; i < left.length; i++) { const s = left[i].s * Math.pow(.6, used.get(left[i].v.channel) || 0); if (s > bs) { bs = s; b = i; } }
@@ -213,9 +215,10 @@ const main = $("main");
 const pages = {
   async home(my) {
     main.innerHTML = skel();
-    const a = await forYou();
+    const a = feed || await forYou();
     if (my !== turn) return;
     if (!a.length) { main.innerHTML = down(); return; }
+    feed = a;
     const personal = subs.length || hub.youtubeWatchHistory.length;
     let n = 36;
     const draw = () => {
@@ -506,11 +509,13 @@ document.addEventListener("click", e => {
   if (s) {
     const id = s.dataset.sub, on = !subbed(id);
     subs = on ? [...subs, { id, name: s.dataset.name, ava: s.dataset.ava }] : subs.filter(x => x.id !== id);
-    put(SUBS, subs);
+    put(SUBS, subs); feed = null;
     document.querySelectorAll(`[data-sub="${id}"]`).forEach(b => { b.textContent = on ? "Subscribed" : "Subscribe"; b.classList.toggle("main", !on); });
     side();
   }
   if (e.target.closest("[data-retry]")) route();
+  const h = e.target.closest('a[href="#/"]');
+  if (h) { feed = null; if (/^#?\/?$/.test(location.hash)) { e.preventDefault(); route(); } }
 });
 let sT, sel = -1;
 function hideS() { clearTimeout(sT); $("suggest").hidden = true; sel = -1; }

@@ -138,5 +138,5 @@ a.ln { color:#8ab8ff; }
 .grid.strip { grid-template-columns:repeat(6,minmax(0,1fr)); max-width:1100px; }
 @media (max-width:800px) {
   .grid.strip { display:flex; overflow-x:auto; scrollbar-width:none; } .strip .card { flex:0 0 150px; }
-  .push { margin-left:0; } .who .ava { display:none; } .who { margin-top:2px; }
+  .push { margin-left:0; } .who > a[tabindex] { display:none; } .who { margin-top:2px; }
 }
