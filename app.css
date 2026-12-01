@@ -128,4 +128,5 @@ a.ln { color:#8ab8ff; }
   .player { margin:0 -12px; width:calc(100% + 24px); border-radius:0; }
   .chan { gap:12px; flex-wrap:wrap; } .chan .ava { width:56px; height:56px; }
   .toast { bottom:80px; }
+  .filters { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .filters > * { flex:none; }
 }

@@ -391,7 +391,7 @@ async function watch(my, [id]) {
   const C = { id: x.cid, name: x.channel, ava: x.ava };
   $("ow").innerHTML = isChan(C.id) ? `<a href="#/channel/${C.id}" tabindex="-1" aria-hidden="true">${ava(C.ava, 42)}</a><div><a href="#/channel/${C.id}"><b>${esc(C.name)}</b></a><span class="sm">${d.subCountText ? esc(d.subCountText.replace(/ subscribers?$/, "")) + " subscribers" : ""}</span></div>${subBtn(C)}` : `<b>${esc(C.name)}</b>`;
   const day = x.pub ? new Date(x.pub * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
-  $("vd").innerHTML = `<div class="box shut"><b>${[x.views ? x.views.toLocaleString() + " views" : "", day, d.likeCount ? short(d.likeCount) + " likes" : ""].filter(Boolean).join(" · ")}</b><div class="txt">${links(d.description || "")}</div><button style="font-weight:600;margin-top:8px" id="dm">Show more</button></div>`;
+  $("vd").innerHTML = `<div class="box shut"><b>${[x.views ? x.views.toLocaleString() + " views" : "", day, d.likeCount ? short(d.likeCount) + " likes" : ""].filter(Boolean).join(" · ")}</b><div class="txt">${links(d.description || "")}</div><button style="font-weight:600;margin-top:8px" id="dm" ${d.description ? "" : "hidden"}>Show more</button></div>`;
   $("dm").onclick = e => { e.target.textContent = e.target.parentNode.classList.toggle("shut") ? "Show more" : "Show less"; };
   const rel = uniq((d.recommendedVideos || []).map(norm));
   next = rel[0]?.id || "";
