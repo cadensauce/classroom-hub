@@ -130,3 +130,13 @@ a.ln { color:#8ab8ff; }
   .toast { bottom:80px; }
   .filters { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .filters > * { flex:none; }
 }
+.push { margin-left:auto; }
+.filters:has(+ .filters:not([hidden])) { border:0; margin-bottom:0; }
+.sec { font-size:19px; letter-spacing:-.01em; margin:26px 0 14px; }
+.who { gap:8px; margin-top:8px; flex-wrap:nowrap; min-width:0; } .who .by { margin:0; }
+.center.tight { margin:16px 0 0; max-width:1100px; }
+.grid.strip { grid-template-columns:repeat(6,minmax(0,1fr)); max-width:1100px; }
+@media (max-width:800px) {
+  .grid.strip { display:flex; overflow-x:auto; scrollbar-width:none; } .strip .card { flex:0 0 150px; }
+  .push { margin-left:0; } .who .ava { display:none; } .who { margin-top:2px; }
+}

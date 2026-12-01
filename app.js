@@ -135,7 +135,7 @@ function card(v, o = {}) {
   const by = v.channel && !o.noBy ? (v.cid ? `<a class="by" href="#/channel/${v.cid}">${esc(v.channel)}</a>` : `<span class="by">${esc(v.channel)}</span>`) : "";
   const tag = v.live ? '<span class="len live">LIVE</span>' : v.soon ? '<span class="len">Upcoming</span>' : v.len ? `<span class="len">${fmtLen(v.len)}</span>` : "";
   return `<article class="card"><a class="thumb" href="${href}" aria-label="${esc(v.title)}"><img src="${thumb(v.id, o.tall ? "hqdefault" : "")}" alt="" loading="lazy" referrerpolicy="no-referrer">${tag}${pct > 1 ? `<span class="bar" style="width:${pct}%"></span>` : ""}</a>
-  <div class="meta">${o.ava && v.ava && v.cid ? `<a href="#/channel/${v.cid}" tabindex="-1" aria-hidden="true">${ava(v.ava, 36)}</a>` : ""}<div class="info"><a class="title" href="${href}">${esc(v.title)}</a>${by}<div class="sm">${esc(line)}</div>${o.desc && v.desc ? `<div class="sm desc">${esc(v.desc)}</div>` : ""}</div><button class="more" data-menu="${v.id}" ${o.pl ? `data-pl="${esc(o.pl)}"` : ""} ${o.hist ? "data-hist" : ""} aria-label="More options">${icon("dots")}</button></div></article>`;
+  <div class="meta">${o.ava && !o.desc && v.ava && v.cid ? `<a href="#/channel/${v.cid}" tabindex="-1" aria-hidden="true">${ava(v.ava, 36)}</a>` : ""}<div class="info"><a class="title" href="${href}">${esc(v.title)}</a>${o.desc ? `<div class="sm">${esc(line)}</div><div class="row who">${v.ava && v.cid ? `<a href="#/channel/${v.cid}" tabindex="-1" aria-hidden="true">${ava(v.ava, 24)}</a>` : ""}${by}</div>` : `${by}<div class="sm">${esc(line)}</div>`}${o.desc && v.desc ? `<div class="sm desc">${esc(v.desc)}</div>` : ""}</div><button class="more" data-menu="${v.id}" ${o.pl ? `data-pl="${esc(o.pl)}"` : ""} ${o.hist ? "data-hist" : ""} aria-label="More options">${icon("dots")}</button></div></article>`;
 }
 const cards = (a, o) => a.map(v => card(v, o)).join("");
 const skel = n => `<div class="grid" aria-hidden="true">${'<div><div class="thumb"></div><div class="sk"></div><div class="sk" style="width:60%"></div></div>'.repeat(n || 12)}</div>`;
@@ -208,7 +208,7 @@ async function forYou() {
 
 /* ---------- Pages ---------- */
 let turn = 0; /* stops a slow page drawing over a newer one */
-let stop = () => {};
+let stop = () => {}, filtersOpen = false;
 const main = $("main");
 const pages = {
   async home(my) {
@@ -225,23 +225,25 @@ const pages = {
     draw();
   },
   async search(my, _, p) {
-    const q = p.get("q") || "", f = { sort: p.get("sort") || "date", type: p.get("type") || "all", date: p.get("date") || "", len: p.get("len") || "", live: p.get("live") || "" };
+    const q = p.get("q") || "", f = { sort: p.get("sort") || "best", type: p.get("type") || "all", date: p.get("date") || "", len: p.get("len") || "", live: p.get("live") || "" };
     $("q").value = q; document.title = q + " - Classroom Hub";
     const vid = f.type !== "channel" && f.type !== "playlist";
     const opt = (k, label, o) => `<label class="sel">${label}<select data-f="${k}">${o.map(([v, t]) => `<option value="${v}" ${f[k] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
     const chip = (k, v, t, on) => `<button class="chip ${on ? "on" : ""}" data-set="${k}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
+    const extra = [f.live, f.date, f.len, f.sort !== "best"].filter(Boolean).length;
     main.innerHTML = `<div class="filters">${[["all", "All"], ["video", "Videos"], ["channel", "Channels"], ["playlist", "Playlists"]].map(([v, t]) => chip("type", v, t, f.type === v)).join("")}
-      ${vid ? chip("live", f.live ? "" : "1", "Live", f.live) + opt("sort", "Sort", [["date", "Newest"], ["relevance", "Relevance"], ["views", "Most viewed"]]) + opt("date", "Uploaded", [["", "Any time"], ["today", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]]) + opt("len", "Length", [["", "Any"], ["short", "Under 4 min"], ["medium", "4 to 20 min"], ["long", "Over 20 min"]]) : ""}
-      ${f.date || f.len || f.live || f.type !== "all" || f.sort !== "date" ? '<button class="chip" data-clear>Clear</button>' : ""}</div><div id="res">${skel(8)}</div>`;
+      ${vid ? `<button class="chip push" id="fb" aria-expanded="${filtersOpen}" aria-controls="fp">Filters${extra ? " · " + extra : ""}</button>` : ""}</div><div class="filters panel" id="fp" ${vid && filtersOpen ? "" : "hidden"}>${vid ? chip("live", f.live ? "" : "1", "Live", f.live) + opt("sort", "Sort", [["best", "Best match"], ["date", "Newest"], ["views", "Most viewed"]]) + opt("date", "Uploaded", [["", "Any time"], ["today", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]]) + opt("len", "Length", [["", "Any"], ["short", "Under 4 min"], ["medium", "4 to 20 min"], ["long", "Over 20 min"]]) : ""}
+      ${f.date || f.len || f.live || f.type !== "all" || f.sort !== "best" ? '<button class="chip" data-clear>Clear</button>' : ""}</div><div id="res">${skel(8)}</div>`;
     const change = ch => {
       const n = new URLSearchParams({ q }), x = { ...f, ...ch };
-      for (const k in x) if (x[k] && !(k === "sort" && x[k] === "date") && !(k === "type" && x[k] === "all")) n.set(k, x[k]);
+      for (const k in x) if (x[k] && !(k === "sort" && x[k] === "best") && !(k === "type" && x[k] === "all")) n.set(k, x[k]);
       location.hash = "#/search?" + n;
     };
     main.querySelectorAll("[data-f]").forEach(s => { s.onchange = () => change({ [s.dataset.f]: s.value }); });
     main.querySelectorAll("[data-set]").forEach(b => { b.onclick = () => change({ [b.dataset.set]: b.dataset.v }); });
     const cl = main.querySelector("[data-clear]");
     if (cl) cl.onclick = () => change({ sort: "", type: "", date: "", len: "", live: "" });
+    if ($("fb")) $("fb").onclick = () => { filtersOpen = !filtersOpen; $("fp").hidden = !filtersOpen; $("fb").setAttribute("aria-expanded", filtersOpen); };
     const res = $("res");
     if (!q) { res.innerHTML = note("Search for something", "Type in the box above."); return; }
     if (!vid) {
@@ -263,7 +265,7 @@ const pages = {
     const span = { today: 86400, week: 604800, month: 2678400, year: 31622400 }[f.date];
     const fits = v => (!f.live || v.live) && (!span || v.live || (v.pub && now() - v.pub <= span)) && (!f.len || (v.len && (f.len === "short" ? v.len < 240 : f.len === "medium" ? v.len >= 240 && v.len <= 1200 : v.len > 1200)));
     const path = n => `search?q=${E(q)}&type=video&sort=relevance&page=${n}` + (f.date ? "&date=" + f.date : "") + (f.len ? "&duration=" + f.len : "") + (f.live ? "&features=live" : "");
-    let page = 0, all = [], chans = [], backup = false, more = true;
+    let page = 0, batch = 0, all = [], chans = [], latest = [], clips = [], openAll = false, backup = false, more = true;
     const pull = async () => {
       const ok = (await Promise.allSettled([1, 2, 3].map(i => api(path(page + i))))).filter(x => x.status === "fulfilled");
       if (!ok.length) {
@@ -271,20 +273,36 @@ const pages = {
         all = await keySearch(q, f.sort); backup = true; more = false; return;
       }
       page += 3;
-      const n = uniq(ok.flatMap(x => x.value).filter(x => x.type === "video").map(norm), all);
-      more = n.length > 0; all = all.concat(n);
+      const n = uniq(ok.flatMap(x => x.value).filter(x => x.type === "video").map(norm), all).map((v, i) => ({ ...v, batch, rank: i }));
+      batch++; more = n.length > 0; all = all.concat(n);
     };
     const draw = () => {
       if (my !== turn) return;
       let a = all.filter(v => backup ? !span || now() - v.pub <= span : fits(v));
-      if (f.sort === "date") a = newest(a);
+      const mine = chans[0]?.authorId, top = new Set(latest.map(v => v.id));
+      a = a.filter(v => !top.has(v.id));
+      /* Best match: the servers' relevance order, leaning toward recent videos and the channel searched for. */
+      const pts = v => (1 / (1 + v.rank / 14)) * (.6 + .4 * Math.exp(-(v.live ? 0 : v.pub ? (now() - v.pub) / 86400 : 400) / 90)) * (mine && v.cid === mine ? 1.35 : 1);
+      if (f.sort === "best" && !backup) a = a.slice().sort((x, y) => x.batch - y.batch || pts(y) - pts(x));
+      else if (f.sort === "date") a = newest(a);
       else if (f.sort === "views") a = a.slice().sort((x, y) => y.views - x.views);
-      res.innerHTML = chans.map(chanRow).join("") + (a.length ? `<div class="list">${cards(a, { desc: 1, ava: 1 })}</div>` : note("No matching videos", more ? "Load more, or loosen the filters." : "Try loosening the filters.")) + (more ? moreBtn : "");
+      const shown = openAll ? latest : latest.slice(0, 2);
+      res.innerHTML = chans.map(chanRow).join("") +
+        (latest.length ? `<h2 class="sec">Latest from ${esc(chans[0].author)}</h2><div class="list">${cards(shown, { desc: 1, ava: 1 })}</div>${latest.length > shown.length ? `<div class="center tight"><button class="btn" id="la">+${latest.length - shown.length} more</button></div>` : ""}` : "") +
+        (clips.length ? `<h2 class="sec">Latest Shorts from ${esc(chans[0].author)}</h2><div class="grid shorts strip">${cards(clips, { noBy: 1, tall: 1 })}</div>` : "") +
+        (chans.length && a.length ? '<h2 class="sec">Results</h2>' : "") + (a.length ? `<div class="list">${cards(a, { desc: 1, ava: 1 })}</div>` : note("No matching videos", more ? "Load more, or loosen the filters." : "Try loosening the filters.")) + (more ? moreBtn : "");
+      if ($("la")) $("la").onclick = () => { openAll = true; draw(); };
       if ($("mb")) $("mb").onclick = async e => { e.target.disabled = true; e.target.textContent = "Loading…"; try { await pull(); } catch { toast("Couldn't load more."); } draw(); };
     };
     const key = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), w = key(q);
-    const chanP = f.type === "all" && !f.date && !f.len && !f.live ? api(`search?q=${E(q)}&type=channel`).then(d => d.filter(x => x.type === "channel" && isChan(x.authorId) && w.length > 1 && key(x.author).startsWith(w)).slice(0, 1)).catch(() => []) : [];
-    try { await pull(); chans = await chanP; draw(); } catch { if (my === turn) res.innerHTML = down(); }
+    const chanP = f.type === "all" && f.sort === "best" && !f.date && !f.len && !f.live ? api(`search?q=${E(q)}&type=channel`).then(d => d.filter(x => x.type === "channel" && isChan(x.authorId) && w.length > 1 && key(x.author).startsWith(w)).sort((x, y) => (key(y.author) === w) - (key(x.author) === w)).slice(0, 1)).catch(() => []) : [];
+    const extras = async () => {
+      const c = chans[0]; if (!c) return;
+      const C = avatarOf(c.authorThumbnails), get = t => api(`channels/${c.authorId}/${t}`).then(d => uniq((d.videos || []).map(norm)).map(v => ({ ...v, ava: C, cid: c.authorId, channel: v.channel || c.author }))).catch(() => []);
+      const [v, s] = await Promise.all([get("videos?sort_by=newest"), (c.tabs && !c.tabs.includes("shorts")) ? [] : get("shorts")]);
+      latest = v.filter(x => !x.soon).slice(0, 10); clips = s.slice(0, 6);
+    };
+    try { await pull(); chans = await chanP; await extras(); draw(); } catch { if (my === turn) res.innerHTML = down(); }
   },
   async channel(my, [id, tab], p) {
     if (!isChan(id)) { main.innerHTML = note("Channel not found", "That link doesn't look right."); return; }
