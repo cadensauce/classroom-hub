@@ -191,7 +191,8 @@ async function forYou() {
   ]);
   const pool = new Map();
   const put1 = (v, s) => { if (seen.has(v.id) || v.soon) return; const x = pool.get(v.id); if (x) x.s += s; else pool.set(v.id, { v, s }); };
-  fresh.forEach(v => { const days = v.pub ? (now() - v.pub) / 86400 : 60; put1(v, (subbed(v.cid) ? 3 : 2) * Math.exp(-days / 10) + heart(v.cid) * .6 * Math.exp(-days / 45)); });
+  const newestOf = new Set(); /* a subscribed channel's latest upload gets a lift */
+  fresh.forEach(v => { const days = v.pub ? (now() - v.pub) / 86400 : 60; put1(v, (subbed(v.cid) ? 3 : 2) * Math.exp(-days / 10) + heart(v.cid) * .6 * Math.exp(-days / 45) + (subbed(v.cid) && days < 30 && !newestOf.has(v.cid) ? 1.2 : 0)); newestOf.add(v.cid); });
   rel.forEach((x, i) => { if (x.status === "fulfilled") x.value.forEach((v, j) => put1(v, 2 / (1 + i / 4) / (1 + j / 8) + heart(v.cid) * .4)); });
   /* Best first, but spread channels out so one can't fill the page. */
   const left = [...pool.values()].sort((x, y) => y.s - x.s), used = new Map(), out = [];
