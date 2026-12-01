@@ -403,7 +403,7 @@ async function watch(my, [id]) {
   if (!isId(id)) { main.innerHTML = note("Video not found", "That link doesn't look right."); return; }
   const k = known.get(id) || hub.youtubeWatchHistory.find(x => x.id === id) || { title: "Loading…" };
   main.innerHTML = `<div class="watch"><div><div class="player" id="pl"></div><p class="sm" id="ps" role="status" style="margin-top:8px"></p><h1 id="vt">${esc(k.title)}</h1><div class="row"><div class="owner" id="ow"></div><div class="row"><button class="btn" data-menu="${id}">${icon("save")}Save</button><button class="btn" id="sw"></button><a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer">${icon("out")}YouTube</a></div></div><div id="vd"></div><div id="vc"></div></div><aside class="rel" id="vr" aria-label="Related videos"></aside></div>`;
-  let d = null, mode = adFree() ? "free" : "embed", next = "", v = null, a = null, ui = null, ply = null, loads = 0, lastSave = 0, stalled = false;
+  let d = null, mode = adFree() ? "free" : "embed", next = "", v = null, a = null, ui = null, ply = null, loads = 0, tries = 0, lastSave = 0, stalled = false;
   const say = m => { if (my === turn) $("ps").textContent = m || ""; };
   const label = () => { $("sw").textContent = mode === "free" ? "YouTube player" : "Ad-free player"; };
   const keep = () => {
@@ -426,6 +426,8 @@ async function watch(my, [id]) {
   const resume = () => { const s = (progress()[id] || {}).seconds || 0; return s > 5 && s < (x0().len || 1e9) - 10 ? s : undefined; };
   const x0 = () => norm(d) || {};
   const ended = () => { keep(); if (prefs.autoplay && next && my === turn) location.hash = "#/watch/" + next; };
+  /* The service spreads streams over several machines; a fresh start often lands on a working one. */
+  const again = () => { keep(); if (++tries < 3) free(); else legacy(); };
   const free = async () => {
     if (d.liveNow) { embed("Live videos use YouTube's player, so they may show ads."); return; }
     kill(); mode = "free"; label(); say("");
@@ -439,19 +441,19 @@ async function watch(my, [id]) {
       const P = ply = new window.shaka.Player();
       await P.attach(V);
       if (gone()) return;
-      P.configure({ abr: { defaultBandwidthEstimate: 4e6, restrictions: { maxHeight: 1080 } }, streaming: { bufferingGoal: 30, rebufferingGoal: 1, bufferBehind: 30 }, manifest: { retryParameters: { timeout: 10000, maxAttempts: 2 } } });
+      P.configure({ abr: { defaultBandwidthEstimate: 4e6, restrictions: { maxHeight: 1080 } }, streaming: { bufferingGoal: 30, rebufferingGoal: 1, bufferBehind: 30, retryParameters: { maxAttempts: 2, baseDelay: 400, timeout: 12000 } }, manifest: { retryParameters: { timeout: 10000, maxAttempts: 2 } } });
       const O = ui = new window.shaka.ui.Overlay(P, box, V);
       O.configure({ controlPanelElements: ["play_pause", "mute", "volume", "time_and_duration", "spacer", "overflow_menu", "fullscreen"], overflowMenuButtons: ["captions", "quality", "playback_rate", "picture_in_picture", "loop"], addBigPlayButton: false, enableKeyboardPlaybackControls: false, seekBarColors: { base: "rgba(255,255,255,.25)", buffered: "rgba(255,255,255,.45)", played: "#e0334c" } });
       try { const l = load(PREF, {}).vol; if (l >= 0 && l <= 1) V.volume = l; } catch {}
-      P.addEventListener("error", e => { if (e.detail && e.detail.severity === 2 && !gone()) { keep(); legacy(); } });
+      P.addEventListener("error", e => { if (e.detail && e.detail.severity === 2 && !gone()) again(); });
       V.onpause = keep; V.onended = ended;
       V.ontimeupdate = () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); keep(); } };
       V.onvolumechange = () => { prefs.vol = V.volume; put(PREF, prefs); };
-      await P.load(`${best}/api/manifest/dash/id/${id}?local=true&unique_res=1`, resume());
+      await P.load(`${best}/api/manifest/dash/id/${id}?local=true&unique_res=1${tries ? "&t=" + tries : ""}`, resume());
       if (gone()) return;
       V.play().catch(() => {});
       (d.captions || []).slice(0, 12).forEach(c => { if (/^\/api\/v1\/captions\//.test(c.url || "")) P.addTextTrackAsync(best + c.url, c.language_code || "und", "subtitles", "text/vtt", "", c.label).catch(() => {}); });
-    } catch (err) { if (!gone()) legacy(); }
+    } catch (err) { if (!gone()) { if (window.shaka?.Player && err && err.category === 1) again(); else legacy(); } }
   };
   /* Fallback for when streaming is unavailable: separate video and sound, kept in step. */
   const legacy = () => {
