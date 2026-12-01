@@ -140,3 +140,7 @@ a.ln { color:#8ab8ff; }
   .grid.strip { display:flex; overflow-x:auto; scrollbar-width:none; } .strip .card { flex:0 0 150px; }
   .push { margin-left:0; } .who > a[tabindex] { display:none; } .who { margin-top:2px; }
 }
+.shk,.shk video { width:100%; height:100%; }
+.shk { position:relative; }
+.shk .shaka-controls-container { font-family:inherit; }
+.shk svg { stroke:none; fill:currentColor; }

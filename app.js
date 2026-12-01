@@ -387,12 +387,23 @@ const pages = {
   watch
 };
 
+/* ---------- Streaming player (Shaka, loaded only when a video is opened) ---------- */
+const SHAKA = "https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.11.2/";
+let shakaP = null;
+function loadShaka() {
+  if (shakaP) return shakaP;
+  const add = (tag, o) => new Promise((ok, no) => { const e = document.createElement(tag); Object.assign(e, { crossOrigin: "anonymous" }, o); e.onload = ok; e.onerror = no; document.head.append(e); });
+  shakaP = Promise.all([add("script", { src: SHAKA + "shaka-player.ui.min.js", integrity: "sha384-H+vxF736ONNCqQKsBbb0BcBGvn8YNX36DKSQvUeNm2W6oRqwACq2ImHnQhW1cqi2" }), add("link", { rel: "stylesheet", href: SHAKA + "controls.min.css", integrity: "sha384-JCucMPOUkSCLwfGmUvWst6ynmcMYnGlA/xELrQS7yMCA1sh7B52l18CbZ2HXaQjT" })]).then(() => { window.shaka.polyfill.installAll(); if (!window.shaka.Player.isBrowserSupported()) throw new Error("unsupported"); });
+  shakaP.catch(() => { shakaP = null; });
+  return shakaP;
+}
+
 /* ---------- Watch page ---------- */
 async function watch(my, [id]) {
   if (!isId(id)) { main.innerHTML = note("Video not found", "That link doesn't look right."); return; }
   const k = known.get(id) || hub.youtubeWatchHistory.find(x => x.id === id) || { title: "Loading…" };
   main.innerHTML = `<div class="watch"><div><div class="player" id="pl"></div><p class="sm" id="ps" role="status" style="margin-top:8px"></p><h1 id="vt">${esc(k.title)}</h1><div class="row"><div class="owner" id="ow"></div><div class="row"><button class="btn" data-menu="${id}">${icon("save")}Save</button><button class="btn" id="sw"></button><a class="btn" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer">${icon("out")}YouTube</a></div></div><div id="vd"></div><div id="vc"></div></div><aside class="rel" id="vr" aria-label="Related videos"></aside></div>`;
-  let d = null, mode = adFree() ? "free" : "embed", next = "", v = null, a = null, lastSave = 0, stalled = false;
+  let d = null, mode = adFree() ? "free" : "embed", next = "", v = null, a = null, ui = null, ply = null, loads = 0, lastSave = 0, stalled = false;
   const say = m => { if (my === turn) $("ps").textContent = m || ""; };
   const label = () => { $("sw").textContent = mode === "free" ? "YouTube player" : "Ad-free player"; };
   const keep = () => {
@@ -400,9 +411,11 @@ async function watch(my, [id]) {
     const p = progress(); p[id] = { seconds: Math.floor(v.currentTime), duration: Math.floor(v.duration || 0), updatedAt: Date.now() }; put(PROG, p);
   };
   const kill = () => {
+    loads++;
     if (!v) return;
     keep();
-    const V = v, A = a; v = a = null;
+    const V = v, A = a, U = ui, P = ply; v = a = ui = ply = null;
+    if (U || P) { V.onended = V.onpause = V.ontimeupdate = V.onvolumechange = V.onratechange = null; V.pause(); (U || P).destroy().catch(() => {}); return; }
     for (const m of [V, A]) { m.onerror = m.onpause = m.onplay = m.onplaying = m.ontimeupdate = m.oncanplay = m.onwaiting = null; m.pause(); m.removeAttribute("src"); m.load(); }
   };
   stop = () => { kill(); stop = () => {}; };
@@ -410,7 +423,38 @@ async function watch(my, [id]) {
     kill(); mode = "embed"; label(); say(m);
     $("pl").innerHTML = `<iframe title="Video player" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   };
-  const free = () => {
+  const resume = () => { const s = (progress()[id] || {}).seconds || 0; return s > 5 && s < (x0().len || 1e9) - 10 ? s : undefined; };
+  const x0 = () => norm(d) || {};
+  const ended = () => { keep(); if (prefs.autoplay && next && my === turn) location.hash = "#/watch/" + next; };
+  const free = async () => {
+    if (d.liveNow) { embed("Live videos use YouTube's player, so they may show ads."); return; }
+    kill(); mode = "free"; label(); say("");
+    const mine = loads, gone = () => mine !== loads || my !== turn;
+    try {
+      await loadShaka();
+      if (gone()) return;
+      const box = document.createElement("div"), V = v = document.createElement("video");
+      box.className = "shk"; V.playsInline = true; V.poster = thumb(id, "hqdefault"); V.autoplay = true;
+      box.append(V); $("pl").replaceChildren(box);
+      const P = ply = new window.shaka.Player();
+      await P.attach(V);
+      if (gone()) return;
+      P.configure({ abr: { defaultBandwidthEstimate: 4e6, restrictions: { maxHeight: 1080 } }, streaming: { bufferingGoal: 30, rebufferingGoal: 1, bufferBehind: 30 }, manifest: { retryParameters: { timeout: 10000, maxAttempts: 2 } } });
+      const O = ui = new window.shaka.ui.Overlay(P, box, V);
+      O.configure({ controlPanelElements: ["play_pause", "mute", "volume", "time_and_duration", "spacer", "overflow_menu", "fullscreen"], overflowMenuButtons: ["captions", "quality", "playback_rate", "picture_in_picture", "loop"], addBigPlayButton: false, enableKeyboardPlaybackControls: false, seekBarColors: { base: "rgba(255,255,255,.25)", buffered: "rgba(255,255,255,.45)", played: "#e0334c" } });
+      try { const l = load(PREF, {}).vol; if (l >= 0 && l <= 1) V.volume = l; } catch {}
+      P.addEventListener("error", e => { if (e.detail && e.detail.severity === 2 && !gone()) { keep(); legacy(); } });
+      V.onpause = keep; V.onended = ended;
+      V.ontimeupdate = () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); keep(); } };
+      V.onvolumechange = () => { prefs.vol = V.volume; put(PREF, prefs); };
+      await P.load(`${best}/api/manifest/dash/id/${id}?local=true&unique_res=1`, resume());
+      if (gone()) return;
+      V.play().catch(() => {});
+      (d.captions || []).slice(0, 12).forEach(c => { if (/^\/api\/v1\/captions\//.test(c.url || "")) P.addTextTrackAsync(best + c.url, c.language_code || "und", "subtitles", "text/vtt", "", c.label).catch(() => {}); });
+    } catch (err) { if (!gone()) legacy(); }
+  };
+  /* Fallback for when streaming is unavailable: separate video and sound, kept in step. */
+  const legacy = () => {
     const has = t => (d?.adaptiveFormats || []).some(x => String(x.itag) === t);
     const vi = ["298", "136", "135", "134", "133", "160"].find(has), au = ["140", "139"].find(has);
     if (!vi || !au || d.liveNow) { embed("This video needs YouTube's player, so it may show ads."); return; }
@@ -429,7 +473,7 @@ async function watch(my, [id]) {
     V.onratechange = () => { A.playbackRate = V.playbackRate; };
     V.onvolumechange = () => { A.volume = V.volume; A.muted = V.muted; };
     V.ontimeupdate = () => { if (!V.paused && !A.paused) sync(); if (Date.now() - lastSave > 5000) { lastSave = Date.now(); keep(); } };
-    V.onended = () => { A.pause(); if (prefs.autoplay && next && my === turn) location.hash = "#/watch/" + next; };
+    V.onended = () => { A.pause(); ended(); };
     A.onwaiting = () => { if (v === V && !V.paused) { stalled = true; V.pause(); } };
     A.oncanplay = () => { if (v === V && stalled) { stalled = false; V.play().catch(() => {}); } };
     A.src = src(au); V.src = src(vi);
@@ -516,6 +560,18 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-retry]")) route();
   const h = e.target.closest('a[href="#/"]');
   if (h) { feed = null; if (/^#?\/?$/.test(location.hash)) { e.preventDefault(); route(); } }
+});
+document.addEventListener("keydown", e => {
+  const V = document.querySelector("#pl video");
+  if (!V || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,select,textarea,.menu")) return;
+  const k = e.key.toLowerCase(), press = { k: 1, j: 1, l: 1, m: 1, f: 1, arrowleft: 1, arrowright: 1 }[k] || (k === " " && !e.target.closest("button,a"));
+  if (!press) return;
+  if (e.target.closest(".shaka-controls-container") && k.startsWith("arrow")) return;
+  e.preventDefault();
+  if (k === "k" || k === " ") V.paused ? V.play().catch(() => {}) : V.pause();
+  else if (k === "m") V.muted = !V.muted;
+  else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : (document.querySelector(".shk") || V).requestFullscreen?.();
+  else V.currentTime = Math.max(0, V.currentTime + { j: -10, l: 10, arrowleft: -5, arrowright: 5 }[k]);
 });
 let sT, sel = -1;
 function hideS() { clearTimeout(sT); $("suggest").hidden = true; sel = -1; }
