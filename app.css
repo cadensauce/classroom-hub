@@ -195,3 +195,4 @@ h1,h2,.title,.brand { letter-spacing:0 !important; }
   .chan > a { width:auto; } .chan .ava { width:56px; height:56px; } .head .ava { width:72px; height:72px; } .head h1 { font-size:22px; }
   .player { border-radius:0; }
 }
+@media (max-width:1100px) { .watch { grid-template-columns:minmax(0,1fr); } }
